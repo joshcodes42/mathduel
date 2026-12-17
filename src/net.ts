@@ -16,6 +16,7 @@ export type Player = {
   done: boolean;
   online: boolean;
   host: boolean;
+  times: number[]; // ms after the round clock started, one per correct answer
 };
 export type Phase = "lobby" | "playing" | "results";
 export type RoomState = {
@@ -94,12 +95,14 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
         done: false,
         online: true,
         host: true,
+        times: [],
       },
     ],
     settings: structuredClone(DEFAULT_SETTINGS),
     seed: 0,
     round: 0,
   };
+  let roundStart = 0;
   let endTimer: ReturnType<typeof setTimeout> | undefined;
 
   const broadcast = () => {
@@ -152,6 +155,7 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
           done: false,
           online: true,
           host: false,
+          times: [],
         });
         conns.set(id, conn);
       }
@@ -167,6 +171,7 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
         return;
       // scores only ever go up by one per correct answer; reject anything else
       if (msg.score !== p.score && msg.score !== p.score + 1) return;
+      if (msg.score === p.score + 1) p.times.push(Date.now() - roundStart);
       p.score = msg.score;
       if (msg.done) p.done = true;
       broadcast();
@@ -202,10 +207,11 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
       if (state.phase === "playing") return;
       state.players = state.players.filter((p) => p.online);
       for (const p of state.players)
-        Object.assign(p, { score: 0, done: false });
+        Object.assign(p, { score: 0, done: false, times: [] });
       state.seed = Math.floor(Math.random() * 2 ** 31);
       state.round++;
       state.phase = "playing";
+      roundStart = Date.now() + COUNTDOWN * 1000;
       clearTimeout(endTimer);
       // safety net in case someone's "done" message never arrives
       endTimer = setTimeout(
