@@ -81,12 +81,14 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
   }
   if (!peer) throw new Error("Could not allocate a room code, try again");
 
+  // host player id = our own peer id, which the signaling server will never hand to anyone else
+  const hostId = peer.id;
   const conns = new Map<string, DataConnection>();
   const state: RoomState = {
     phase: "lobby",
     players: [
       {
-        id: "host",
+        id: hostId,
         name: clean(name),
         score: 0,
         done: false,
@@ -122,7 +124,9 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
   };
 
   const onMsg = (id: string, msg: ClientMsg, conn?: DataConnection) => {
+    if (typeof msg !== "object" || msg === null) return;
     if (msg.t === "hello" && conn) {
+      if (typeof msg.name !== "string") return;
       const existing = state.players.find((p) => p.id === id);
       if (existing) {
         existing.online = true;
@@ -161,7 +165,9 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
         p.done
       )
         return;
-      p.score = Math.max(0, Math.floor(msg.score));
+      // scores only ever go up by one per correct answer; reject anything else
+      if (msg.score !== p.score && msg.score !== p.score + 1) return;
+      p.score = msg.score;
       if (msg.done) p.done = true;
       broadcast();
       checkAllDone();
@@ -188,10 +194,10 @@ export async function createRoom(name: string, h: Handlers): Promise<Room> {
 
   return {
     code,
-    myId: "host",
+    myId: hostId,
     isHost: true,
     report: (round, score, done) =>
-      onMsg("host", { t: "score", round, score, done }),
+      onMsg(hostId, { t: "score", round, score, done }),
     start() {
       if (state.phase === "playing") return;
       state.players = state.players.filter((p) => p.online);
