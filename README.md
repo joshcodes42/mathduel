@@ -23,8 +23,11 @@ npm run build    # static site in dist/
 
 ## Deploy (free)
 
-Push to a GitHub repo, then Settings → Pages → Source: **GitHub Actions**.
-`.github/workflows/pages.yml` builds and deploys on every push to `main`.
+Live at https://joshcodes42.github.io/mathduel/ (GitHub Pages, `gh-pages` branch).
+
+```sh
+npm run deploy   # builds and pushes dist/ to the gh-pages branch
+```
 
 ## Limits
 
